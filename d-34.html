@@ -1,0 +1,1481 @@
+ <!DOCTYPE html>
+  <html lang="en">
+  <head>
+  <meta charset="UTF-8">
+  <title>Industrial SCADA Pro - Multi Machine</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1"></script>
+
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+
+
+  <style>
+    .alarm-detail{
+  display:block;
+  margin-top:6px;
+  font-size:14px;
+  font-weight:600;
+  color:#ffffff;
+  opacity:1;
+  line-height:1.5;
+}
+
+    /* ===== Alarm Icon ===== */
+.alarm-wrapper{
+  position:relative;
+}
+
+.alarm-icon{
+  position:relative;
+  width:28px;
+  height:28px;
+  cursor:pointer;
+  color:#6c7a89;   /* เทาอุตสาหกรรม */
+  transition:0.3s;
+}
+
+.alarm-icon:hover{
+  color:#4fd1c5;
+  transform:scale(1.1);
+}
+.alarm-active{
+  color:#ff3b3b;
+  animation:pulse 1.2s infinite;
+}
+
+@keyframes pulse{
+  0%{opacity:1;}
+  50%{opacity:0.5;}
+  100%{opacity:1;}
+}
+.alarm-svg{
+  width:100%;
+  height:100%;
+}
+.alarm-badge{
+  position:absolute;
+  top:-6px;
+  right:-10px;
+  background:#ff5f5f;
+  color:white;
+  font-size:11px;
+  padding:2px 6px;
+  border-radius:50px;
+  font-weight:bold;
+}
+
+/* ===== Alarm Panel ===== */
+.alarm-panel{
+  position:fixed;
+  top:70px;
+  right:30px;
+  width:320px;
+  max-height:400px;
+  background:#252a33;
+  border-radius:15px;
+  box-shadow:0 20px 40px rgba(0,0,0,0.6);
+  display:none;
+  flex-direction:column;
+  z-index:4000;
+  overflow:hidden;
+}
+
+.alarm-panel.open{
+  display:flex;
+}
+
+.alarm-header{
+  padding:15px;
+  background:#1c1f26;
+  color:#4fd1c5;
+  font-weight:bold;
+  border-bottom:1px solid #323844;
+}
+
+.alarm-list{
+  padding:15px;
+  overflow-y:auto;
+  font-size:13px;
+}
+
+.alarm-item{
+  background:#1c1f26;
+  padding:10px;
+  margin-bottom:10px;
+  border-radius:8px;
+}
+
+.alarm-item button{
+  margin-top:6px;
+  background:#4fd1c5;
+  border:none;
+  padding:4px 8px;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+    .settings-tabs{
+  display:flex;
+  gap:8px;
+  margin-bottom:20px;
+}
+
+.tab-btn{
+  flex:1;
+  padding:8px;
+  border:none;
+  border-radius:8px;
+  background:#252a33;
+  color:white;
+  cursor:pointer;
+}
+
+.tab-btn.active{
+  background:#4fd1c5;
+  color:black;
+  font-weight:bold;
+}
+
+.tab-content{
+  display:none;
+}
+
+.tab-content.active{
+  display:block;
+}
+
+   .settings-panel{
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  z-index: 3000;
+}
+
+.settings-panel.open{
+  display: flex;
+}
+
+.settings-box{
+  background:#1c1f26;
+  padding:35px;
+  border-radius:18px;
+  width:400px;
+  box-shadow:0 20px 40px rgba(0,0,0,0.6);
+  color:white;
+}
+
+.settings-box h3{
+  margin-top:0;
+  color:#4fd1c5;
+  text-align:center;
+  margin-bottom:25px;
+}
+
+.form-group{
+  display:flex;
+  flex-direction:column;
+  margin-bottom:18px;
+}
+
+.form-group label{
+  margin-bottom:6px;
+  font-size:14px;
+  opacity:0.8;
+}
+
+.form-group select{
+  padding:10px;
+  border-radius:8px;
+  border:none;
+  background:#252a33;
+  color:white;
+}
+
+.button-row{
+  display:flex;
+  gap:12px;
+  margin-top:20px;
+}
+
+.button-row button{
+  flex:1;
+  padding:12px;
+  border:none;
+  border-radius:8px;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+.btn-save{
+  background:#4fd1c5;
+  color:black;
+}
+
+.btn-close{
+  background:#ff5f5f;
+  color:white;
+}
+
+
+    .gauge{
+    transition:0.3s;
+      width:clamp(80px, 7vw, 110px);
+    height:clamp(80px, 7vw, 110px);
+    border-radius:50%;
+    border:10px solid #4fd1c5;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    margin:auto;
+    font-size:clamp(16px, 1.2vw, 22px);
+    border-width:8px;
+    font-weight:bold;
+  }
+
+  .top-gauge-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:20px;
+    margin-top:15px;
+    flex-wrap:nowrap;      /* สำคัญ → ไม่ให้ตกบรรทัด */
+  }
+
+  .gauge-box{
+    text-align:center;
+    flex:1;
+  }
+
+  body{
+    margin:0;
+    font-family:'Segoe UI',sans-serif;
+    background:linear-gradient(135deg,#2f6f6d,#3c8c88);
+
+    /* ลบ 3 บรรทัดนี้ออก */  
+    /* display:flex; */
+    /* justify-content:center; */
+    /* align-items:center; */
+
+    height:100vh;
+    overflow:hidden;
+  }
+
+  .login-screen{
+    position:fixed;
+    width:100%;
+    height:100%;
+    background:linear-gradient(135deg,#1c1f26,#252a33);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    z-index:1000;
+  }
+  .login-box{
+    background:#252a33;
+    padding:40px;
+    border-radius:15px;
+    width:350px;
+    text-align:center;
+    box-shadow:0 20px 40px rgba(0,0,0,0.5);
+    color:white;
+  }
+  .login-box input{
+    width:100%;
+    padding:12px;
+    margin:10px 0;
+    border:none;
+    border-radius:8px;
+    background:#1c1f26;
+    color:white;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .login-box button{
+    width:100%;
+    padding:12px;
+    border:none;
+    border-radius:8px;
+    background:#4fd1c5;
+    cursor:pointer;
+  }
+  .error{color:#ff5f5f;margin-top:10px}
+
+  .dashboard-frame{
+    width:100%;        /* ✅ ไม่ใช้ vw */
+    height:100vh;
+    overflow:hidden;
+    background:#1c1f26;
+    border-radius:20px; 
+    padding:0;
+    box-shadow:0 20px 40px rgba(0,0,0,0.4);
+    color:white;
+    display:flex;
+    flex-direction:column;
+  }
+
+
+
+
+  .topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    
+  }
+
+  .machine-selector{
+    margin:10px 0;
+  }
+
+  .machine-btn{
+    padding:6px 15px;
+    border:none;
+    border-radius:6px;
+    margin-right:5px;
+    cursor:pointer;
+    background:#323844;
+    color:white;
+  }
+
+  .machine-btn.active{
+    background:#4fd1c5;
+    color:black;
+  }
+
+  .content{display:flex;gap:20px;flex:1;}
+  .sidebar{width:200px;background:#252a33;border-radius:15px;padding:20px;}
+  .menu-item{padding:10px;margin-bottom:10px;border-radius:8px;cursor:pointer;}
+  .menu-item:hover{background:#323844}
+
+  .main{
+    flex:1;
+    display:grid;
+    grid-template-columns: 1fr 1fr 1.8fr;
+
+    grid-template-rows: auto 1fr 1fr;   /* สำคัญ */
+    gap:16px;
+    min-height:0;         
+  }
+
+
+
+  .card{
+    background:#252a33;
+    border-radius:15px;
+    padding:14px;
+    
+  }
+
+  .card h4{
+    color:#4fd1c5;
+    margin-top:0;
+  }
+
+  .gauge-box{
+    text-align:center;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+
+
+
+  .status-green{color:#4fd1c5}
+  .status-red{color:#ff5f5f}
+  .blink{animation:blink 1s infinite;}
+  @keyframes blink{50%{opacity:0.3}}
+
+  .alarm-log{
+    height:110px;
+    max-height:110px;      /* กันยืด */
+    overflow-y:auto;       /* เลื่อนแนวตั้ง */
+    overflow-x:hidden;
+    font-size:12px;
+    background:#1c1f26;
+    padding:10px;
+    border-radius:8px;
+    box-sizing:border-box;
+    word-break:break-word; /* กันข้อความยาวดันกล่อง */
+  }
+
+
+
+  .motor-current-card {
+      grid-column: 2;   /* ย้ายมาอยู่ช่องกลาง */
+  }
+
+
+
+  .current-value{
+    font-size:42px;
+    font-weight:bold;
+    color:#4fd1c5;
+    text-align:center;
+  }
+
+  .current-bar-container{
+    width:100%;
+    height:20px;
+    background:#1c1f26;
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:20px;
+  }
+
+  .current-bar{
+    height:100%;
+    width:0%;
+    background:#4fd1c5;
+    transition:0.3s;
+  }
+
+  .current-bar.high{background:#ff5f5f;}
+
+  .status-bar{
+    margin-top:10px;
+    font-size:14px;
+    opacity:0.8;
+  }
+  
+  /* ย้าย Incoming Message ไปแถว 3 คอลัมน์ 2 */
+  .incoming-card{
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  /* ขยับ Temperature Trend ขึ้นมา */
+  .temp-trend-card canvas{
+    grid-column: 3;
+    grid-row: 2;
+    height: 320px !important;
+
+  }
+/* ===== FIX GRID LAYOUT ===== */
+
+.main{
+  flex:1;
+  display:grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  grid-template-rows: auto 1fr 1fr;
+  gap:16px;
+}
+
+/* Machine Parameters */
+.main > .card:nth-child(1){
+  grid-column: 1 / span 3;
+}
+
+/* Machine Status */
+.main > .card:nth-child(2){
+  grid-column: 1;
+  grid-row: 2;
+}
+
+/* Motor Current */
+.motor-current-card{
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Incoming */
+.main > .card:nth-child(4){
+  grid-column: 1;
+  grid-row: 3;
+}
+
+/* MQTT */
+.main > .card:nth-child(5){
+  grid-column: 2;
+  grid-row: 3;
+}
+
+/* Trend */
+.temp-trend-card{
+  grid-column: 3;
+  grid-row: 2 / span 2;
+}
+
+/* ===== Alarm Detail Upgrade ===== */
+
+.alarm-item small{
+    display:block;
+    margin-top:6px;
+    font-size:13px;
+    font-weight:600;
+    color:#ffffff;
+    opacity:0.9;
+    line-height:1.4;
+}
+
+.alarm-item{
+    border-left:4px solid #ff9f43;
+}
+
+.alarm-item.CRITICAL{
+    border-left:4px solid #ff4757;
+}
+
+.alarm-item.HIGH{
+    border-left:4px solid #ffa502;
+}
+/* ===== Override Alarm Color ===== */
+
+.alarm-item strong{
+  color:#ffb020 !important;
+}
+
+
+/* บังคับสีหัว Alarm ให้ไม่ดำ */
+.alarm-item{
+  color:#ffffff !important;
+}
+
+.alarm-item *{
+  color:inherit;
+}
+
+  </style>
+  </head>
+  <body>
+
+  <div class="login-screen" id="loginScreen">
+    <div class="login-box">
+      <h2>SCADA Login</h2>
+      <input type="text" id="username" placeholder="Username">
+      <input type="password" id="password" placeholder="Password">
+      <button onclick="login()">Login</button>
+      <div class="error" id="errorMsg"></div>
+    </div>
+  </div>
+
+  <div class="dashboard-frame" id="dashboard">
+
+    <div class="topbar">
+      <div style="color:#4fd1c5;font-size:22px;font-weight:bold;">
+        INDUSTRIAL SCADA PRO
+      </div>
+      <div class="alarm-wrapper">
+  <div class="alarm-icon" onclick="toggleAlarmPanel()">
+  <svg viewBox="0 0 24 24" class="alarm-svg">
+    <path fill="currentColor"
+      d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11
+         a6 6 0 0 0-5-5.91V4a1 1 0 0 0-2 0v1.09
+         A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/>
+  </svg>
+  <span id="alarmCount" class="alarm-badge">0</span>
+</div>
+
+</div>
+
+      <div id="clock"></div>
+      <button onclick="logout()" style="background:#ff5f5f;border:none;padding:8px 15px;border-radius:8px;color:white;cursor:pointer;">
+        Logout
+      </button>
+    </div>
+
+    <!-- MACHINE SELECTOR -->
+    <div class="machine-selector">
+      <button class="machine-btn active" id="btn1" onclick="selectMachine(1)">Machine 1</button>
+      <button class="machine-btn" id="btn2" onclick="selectMachine(2)">Machine 2</button>
+    </div>
+
+    <div class="content">
+
+      <div class="sidebar">
+    <div class="menu-item" onclick="showDashboardPage()">Dashboard</div>
+    <div class="menu-item">Monitoring</div>
+    <div class="menu-item">Alarm</div>
+    <div class="menu-item" onclick="openSettings()">Settings</div>
+  </div>
+
+
+      <div class="main">
+
+      <div class="card" style="grid-column: span 3;">
+    <h4>Machine Parameters</h4>
+
+    <div class="top-gauge-row">
+
+      <div class="gauge-box">
+    <div class="gauge-label">Speed</div>
+    <div class="gauge" id="speedGauge">-- RPM</div>
+    <div id="speedStatus" style="margin-top:6px;font-size:13px;"></div>
+  </div>
+
+
+
+      <div class="gauge-box">
+        <div class="gauge-label">Lower</div>
+        <div class="gauge" id="tempLowerGauge">-- °C</div>
+      </div>
+
+      <div class="gauge-box">
+        <div class="gauge-label">Pressure</div>
+        <div class="gauge" id="pressureGauge">-- bar</div>
+      </div>
+
+      <div class="gauge-box">
+        <div class="gauge-label">Feed</div>
+        <div class="gauge" id="feedValveGauge">-- %</div>
+      </div>
+
+      
+
+      <div class="gauge-box">
+        <div class="gauge-label">Vibration</div>
+        <div class="gauge" id="vibrationGauge">-- mm/s</div>
+      </div>
+
+    </div>
+  </div>
+
+        <div class="card">
+    <h4>Machine Status</h4>
+
+    <div style="margin-top:15px;">
+      <div>
+        <strong>Motor :</strong>
+        <span id="motorStatus" class="status-green">● RUNNING</span>
+      </div>
+
+      <div style="margin-top:10px;">
+        <strong>Isolation Valve :</strong>
+        <span id="isoStatus" class="status-red">● CLOSED</span>
+      </div>
+    </div>
+  </div>
+        
+
+        <div class="card motor-current-card">
+          <h4>Motor Current</h4>
+          <div class="current-value" id="motorCurrentValue">--</div>
+          <div class="current-bar-container">
+            <div class="current-bar" id="currentBar"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Incoming Message</h4>
+          <div class="alarm-log" id="rawMessage">No Data</div>
+        </div>
+
+        <div class="card">
+          <h4>MQTT Status</h4>
+          <p id="mqttStatus" class="status-red">● DISCONNECTED</p>
+          <p style="font-size:12px">Topic: scada/machineX</p>
+          <p style="font-size:12px">Messages: <span id="msgCounter">0</span></p>
+        </div>
+
+        <div class="card temp-trend-card">
+    <h4>
+      <button onclick="resetZoom()"
+  style="float:right;margin-right:10px;
+  background:#4fd1c5;color:black;
+  border:none;padding:5px 10px;border-radius:6px;cursor:pointer;">
+  Reset
+  </button>
+
+      Trend Graph
+      <select id="graphSelector" onchange="changeGraph(this.value)"
+  style="float:right;background:#1c1f26;color:white;border:none;padding:5px;">
+      <option value="temp_upper">Upper Temp</option>
+      <option value="temp_lower">Lower Temp</option>
+      <option value="pressure">Pressure</option>
+      <option value="current">Motor Current</option>
+      <option value="vibration">Vibration</option>
+  </select>
+
+  <!-- 👇 เพิ่มตรงนี้ -->
+  <select id="timeRange" onchange="changeTimeRange(this.value)"
+  style="float:right;margin-right:10px;background:#1c1f26;color:white;border:none;padding:5px;">
+      <option value="1">1 Min</option>
+      <option value="5">5 Min</option>
+      <option value="10">10 Min</option>
+  </select>
+
+    </h4>
+    <canvas id="tempChart"></canvas>
+  </div>
+
+
+
+      </div>
+    </div>
+
+  <div class="status-bar" id="statusBar">
+    PLC: WAITING | MQTT: DISCONNECTED | MACHINE: 1
+  </div>
+
+  <!-- SETTINGS PANEL -->
+  <div class="settings-panel" id="settingsPanel">
+  <div class="settings-box">
+
+  <h3>System Settings</h3>
+
+  <!-- TAB MENU -->
+  <div class="settings-tabs">
+  <button class="tab-btn active" onclick="openTab('comm')">Communication</button>
+  <button class="tab-btn" onclick="openTab('machine')">Machine</button>
+  <button class="tab-btn" onclick="openTab('alarm')">Alarm</button>
+  <button class="tab-btn" onclick="openTab('system')">System</button>
+  <button class="tab-btn" onclick="openTab('user')">User</button>
+  
+</div>
+
+
+  <!-- TAB CONTENT -->
+
+  <div class="tab-content active" id="comm">
+
+    <div class="form-group">
+      <label>MQTT Server</label>
+      <select id="setServer">
+        <option value="hivemq">HiveMQ Cloud</option>
+        <option value="local">Local Broker</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Machine</label>
+      <select id="setMachine">
+        <option value="1">Machine 1</option>
+        <option value="2">Machine 2</option>
+      </select>
+    </div>
+
+  </div>
+
+  <div class="tab-content" id="machine">
+
+    <div class="form-group">
+      <label>Max RPM</label>
+      <input type="number" placeholder="1500">
+    </div>
+
+    <div class="form-group">
+      <label>Max Current (%)</label>
+      <input type="number" placeholder="100">
+    </div>
+
+  </div>
+
+  <div class="tab-content" id="alarm">
+
+    <div class="form-group">
+      <label>High Temp Alarm (°C)</label>
+      <input type="number" placeholder="80">
+    </div>
+
+    <div class="form-group">
+      <label>High Current Alarm (%)</label>
+      <input type="number" placeholder="85">
+    </div>
+
+  </div>
+
+  <div class="tab-content" id="system">
+
+    <div class="form-group">
+      <label>Auto Logout (min)</label>
+      <input type="number" placeholder="30">
+    </div>
+
+    <div class="form-group">
+      <label>Theme</label>
+      <select>
+        <option>Dark</option>
+        <option>Light</option>
+      </select>
+    </div>
+
+  </div>
+<div class="tab-content" id="user">
+
+  <div class="form-group">
+    <label>Username</label>
+    <input type="text" value="admin" disabled>
+  </div>
+
+  <div class="form-group">
+    <label>Change Password</label>
+    <input type="password" placeholder="New Password">
+  </div>
+
+  <div class="form-group">
+    <label>Role</label>
+    <select>
+      <option>Administrator</option>
+      <option>Operator</option>
+      <option>Viewer</option>
+    </select>
+  </div>
+
+</div>
+
+  <div class="button-row">
+    <button class="btn-save" onclick="saveSettings()">Save</button>
+    <button class="btn-close" onclick="closeSettings()">Close</button>
+  </div>
+
+</div>
+
+
+
+  </div> <!-- ปิด dashboard-frame -->
+
+
+  </div>
+
+  <script>
+
+// =========================
+// ALARM CONFIG
+// =========================
+
+const alarmConfig = {
+  temperature: {
+    high: 80,
+    low: 10,
+    messageHigh: "Temperature HIGH",
+    messageLow: "Temperature LOW"
+  },
+  pressure: {
+    high: 15,
+    low: 3,
+    messageHigh: "Pressure HIGH",
+    messageLow: "Pressure LOW"
+  }
+};
+
+// เก็บสถานะว่า alarm ตัวไหน active อยู่
+let activeAlarms = {};
+
+  const historyData = {
+    temp_upper: [],
+    temp_lower: [],
+    pressure: [],
+    current: [],
+    vibration: []
+  };
+  const HISTORY_DURATION = 30 * 60 * 1000; // 30 นาที (ms)
+  let selectedGraph = "temp_upper";
+  let rangeMinutes = 1; 
+  let tempChart;
+  let mqttClient;
+  let messageCount=0;
+  let currentMachine=1;
+
+  /* CLOCK */
+  setInterval(()=>{
+    document.getElementById("clock").innerText=new Date().toLocaleString();
+  },1000);
+
+  /* LOGIN */
+  function login(){
+
+    const user = document.getElementById("username").value.trim();
+    const pass = document.getElementById("password").value.trim();
+
+    if(user === "admin" && pass === "1234"){
+      localStorage.setItem("isLoggedIn","true");
+      document.getElementById("loginScreen").style.display="none";
+      document.getElementById("dashboard").style.display="flex";
+      startSystem();
+    }else{
+      document.getElementById("errorMsg").innerText="Invalid username or password";
+    }
+  }
+
+    function logout(){
+    localStorage.removeItem("isLoggedIn");
+    location.reload();
+  }
+
+  const loginScreen = document.getElementById("loginScreen");
+  const dashboard = document.getElementById("dashboard");
+
+  function showDashboard(){
+    loginScreen.style.display="none";
+    dashboard.style.display="flex";
+  }
+
+
+  /* MACHINE SWITCH */
+  function selectMachine(machine){
+
+    currentMachine = machine;
+
+    document.getElementById("btn1").classList.remove("active");
+    document.getElementById("btn2").classList.remove("active");
+    document.getElementById("btn"+machine).classList.add("active");
+
+    messageCount = 0;
+    document.getElementById("msgCounter").innerText = 0;
+    document.getElementById("rawMessage").innerHTML = "No Data";
+
+    
+    document.getElementById("statusBar").innerText =
+      "PLC: ONLINE | MQTT: CONNECTED | MACHINE: "+machine;
+  }
+
+
+  function startSystem(){
+    Chart.defaults.locale = 'th-TH';   // ← ใส่ตรงนี้
+    const ctx = document.getElementById('tempChart');
+
+    tempChart = new Chart(ctx,{
+      type:'line',
+      data:{
+        datasets:[{
+      label:'Temperature',
+      data:[],
+      borderColor:'#4fd1c5',
+      borderWidth:2,
+      pointRadius:0,      // 👈 เอาจุดออก
+      tension:0.3,        // 👈 ทำให้เส้น smooth
+      parsing:false
+  }]
+
+      },
+      options:{
+    responsive:true,
+    animation:false,
+
+    parsing:false,
+    normalized:true,
+
+    scales:{
+      x:{
+        type:'time',
+        time:{ unit:'minute' }
+      }
+    },
+
+    plugins:{
+
+    decimation:{
+      enabled:true,
+      algorithm:'lttb',
+      samples:500
+    },
+
+    zoom:{
+      limits:{
+        x:{ min:'original', max:'original' }
+      },
+
+      pan:{
+        enabled:true,
+        mode:'x'
+      },
+
+      zoom:{
+        wheel:{ enabled:true },      // เลื่อนเมาส์ซูม
+        pinch:{ enabled:true },      // มือถือ
+        drag:{ enabled:true },       // ลากครอบซูม
+        mode:'x'
+      }
+    }
+  }
+
+  }
+
+    });
+
+    connectMQTT();
+  }
+
+
+  /* UPDATE CURRENT */
+  function updateMotorCurrent(value){
+
+    document.getElementById("motorCurrentValue").innerText = value.toFixed(1);
+
+    let percent=value;
+    if(percent>100) percent=100;
+
+    document.getElementById("currentBar").style.width = percent + "%";
+
+    const bar = document.getElementById("currentBar");
+
+    if(value > 80){
+        bar.classList.add("high");
+    }else{
+        bar.classList.remove("high");
+    }
+
+  }   // ✅ ← ใส่ปิดตรงนี้
+
+
+
+function connectMQTT(){
+
+  const mqttStatusEl = document.getElementById("mqttStatus");
+
+  // 🛑 กันค่าผิดพลาด
+  if(!customBroker || !customBroker.startsWith("ws")){
+      mqttStatusEl.innerText = "● INVALID BROKER URL";
+      mqttStatusEl.className = "status-red";
+      return;
+  }
+
+  try{
+
+    mqttClient = mqtt.connect(customBroker,{
+      clientId: "webClient_" + Math.random().toString(16).substr(2,8),
+      username: customUser || undefined,
+      password: customPass || undefined,
+      clean: true,
+      reconnectPeriod: 3000,
+      connectTimeout: 5000
+    });
+
+  }catch(err){
+      mqttStatusEl.innerText = "● CONNECTION FAILED";
+      mqttStatusEl.className = "status-red";
+      return;
+  }
+
+
+    mqttClient.on("connect", ()=>{
+
+      mqttStatusEl.innerText = "● CONNECTED";
+      mqttStatusEl.className = "status-green";
+
+     mqttClient.subscribe("scada/#");
+
+
+      document.getElementById("statusBar").innerText =
+        "PLC: ONLINE | MQTT: CONNECTED | " + customTopic;
+    });
+
+    mqttClient.on("error", ()=>{
+      mqttStatusEl.innerText = "● CONNECTION ERROR";
+      mqttStatusEl.className = "status-red";
+    });
+
+    mqttClient.on("close", ()=>{
+      mqttStatusEl.innerText = "● DISCONNECTED";
+      mqttStatusEl.className = "status-red";
+    });
+
+    mqttClient.on("message", function(topic, message){
+
+      messageCount++;
+      document.getElementById("msgCounter").innerText = messageCount;
+      document.getElementById("rawMessage").innerText = message.toString();
+
+      try {
+        const data = JSON.parse(message.toString());
+
+    
+
+       if(data.Temperature_upper !== undefined){
+    updateChart("temp_upper", Number(data.Temperature_upper));
+}
+
+if(data.Temperature_lower !== undefined){
+   const tempLower = Number(data.Temperature_lower);  // ✅ เพิ่มบรรทัดนี้
+    document.getElementById("tempLowerGauge").innerText =
+        data.Temperature_lower + " °C";
+    updateChart("temp_lower", Number(data.Temperature_lower));
+     // 🔔 ใส่ตรงนี้เลย
+    if(tempLower > 80){
+        addAlarm("Lower Temp HIGH ("+tempLower+" °C)", "HIGH");
+    }
+}
+
+if(data.Motor_current !== undefined){
+
+    const current = Number(data.Motor_current);
+
+    updateMotorCurrent(current);
+    updateChart("current", current);
+
+    // 🔔 ใส่ตรงนี้
+    if(current > 85){
+        addAlarm(
+  "Motor Current HIGH ("+current+" %)",
+  "HIGH",
+  "Trigger: " + current.toFixed(1) + "% | Limit: 85% | Dev: " +
+  (current - 85).toFixed(1) + "%"
+);
+
+    }
+}
+
+
+if(data.Feed_valve_position !== undefined){
+    document.getElementById("feedValveGauge").innerText =
+        data.Feed_valve_position + " %";
+    updateValveColor(Number(data.Feed_valve_position));
+}
+
+/* PRESSURE */
+/* PRESSURE */
+if(data.Pressure !== undefined){
+
+    const pressure = Number(data.Pressure);
+
+    document.getElementById("pressureGauge").innerText =
+        pressure + " bar";
+
+    updateChart("pressure", pressure);
+
+    if(pressure > 15){
+
+        addAlarm(
+          "Pressure HIGH ("+pressure+" bar)",
+          "CRITICAL",
+          "Trigger: " + pressure.toFixed(1) + " bar | Limit: 15 bar | Dev: " +
+          (pressure - 15).toFixed(1) + " bar"
+        );
+
+    }
+}
+
+
+/* VIBRATION */
+if(data.Vibration !== undefined){
+
+    const vibration = Number(data.Vibration);
+
+    document.getElementById("vibrationGauge").innerText =
+        vibration + " mm/s";
+
+    updateChart("vibration", vibration);
+
+    if(vibration > 70){
+        addAlarm("Vibration HIGH ("+vibration+" mm/s)", "LOW");
+    }
+}
+
+
+
+
+      } catch(e){}
+    });
+  }
+
+
+
+  const MAX_POINTS = 3000; // รองรับ ~50 นาที ที่ 1Hz
+
+  function updateChart(type, value){
+
+    const now = Date.now();
+
+    historyData[type].push({
+      x: now,
+      y: value
+    });
+
+    // ตัดตามเวลา
+    const cutoff = now - (rangeMinutes * 60 * 1000);
+    while(historyData[type].length &&
+          historyData[type][0].x < cutoff){
+        historyData[type].shift();
+    }
+
+    // ตัดตามจำนวน (กัน RAM บวม)
+    if(historyData[type].length > MAX_POINTS){
+        historyData[type].shift();
+    }
+
+    if(type === selectedGraph){
+        tempChart.data.datasets[0].data = historyData[type];
+        tempChart.update('none');
+    }
+  }
+
+
+
+  function checkAlarm(temp){
+    if(temp>75){
+      motorStatus.innerText="● STOPPED";
+      motorStatus.className="status-red blink";
+    }else{
+      motorStatus.innerText="● RUNNING";
+      motorStatus.className="status-green";
+    }
+  }
+
+  window.onload=function(){
+    if(localStorage.getItem("isLoggedIn")==="true"){
+      showDashboard();
+      startSystem();
+    }
+  }
+  function updateValveColor(value){
+
+      const gauge = document.getElementById("feedValveGauge");
+
+      if(!gauge) return;  // กัน error ถ้า element ไม่มี
+
+      if(value > 80){
+          gauge.style.borderColor = "#ff5f5f";
+      }
+      else if(value > 30){
+          gauge.style.borderColor = "#facc15";
+      }
+      else{
+          gauge.style.borderColor = "#4fd1c5";
+      }
+  }
+
+  function updateSpeedStatus(speed){
+
+    const el = document.getElementById("speedStatus");
+    if(!el) return;
+
+    if(speed > 1400){
+        el.innerText = "● AT SPEED";
+        el.style.color = "#4fd1c5";
+    }
+    else if(speed > 200){
+        el.innerText = "● RAMPING";
+        el.style.color = "#facc15";
+    }
+    else{
+        el.innerText = "● STOP";
+        el.style.color = "#ff5f5f";
+    }
+  }
+
+  function changeGraph(type){
+    selectedGraph = type;
+
+    tempChart.data.datasets[0].label = getGraphLabel(type);
+    tempChart.data.datasets[0].data = historyData[type];
+
+    tempChart.update();
+  }
+
+  function changeTimeRange(mins){
+    rangeMinutes = parseInt(mins);
+  }
+
+  function getGraphLabel(type){
+    if(type === "temp_upper") return "Upper Temperature";
+    if(type === "temp_lower") return "Lower Temperature";
+    if(type === "pressure") return "Pressure";
+    if(type === "current") return "Motor Current";
+    if(type === "vibration") return "Vibration";
+    return "Trend";
+  }
+  function resetZoom(){
+    if(tempChart){
+      tempChart.resetZoom();
+    }
+  }
+  function openTab(tabId){
+
+  // ปิดทุก content
+  document.querySelectorAll(".tab-content").forEach(el=>{
+    el.classList.remove("active");
+  });
+
+  // เอา active ออกจากปุ่มทั้งหมด
+  document.querySelectorAll(".tab-btn").forEach(el=>{
+    el.classList.remove("active");
+  });
+
+  // เปิด content ที่เลือก
+  document.getElementById(tabId).classList.add("active");
+
+  // ทำให้ปุ่มที่กดเป็น active
+  document.querySelector(`[onclick="openTab('${tabId}')"]`)
+          .classList.add("active");
+}
+
+
+
+
+  /* =========================
+    SETTINGS SYSTEM
+  ========================= */
+
+  let customBroker = localStorage.getItem("broker") || 
+  "wss://f59f77e5714644e4a27810bf4e502210.s1.eu.hivemq.cloud:8884/mqtt";
+
+  let customUser = localStorage.getItem("mqttUser") || "chonlachadchannel";
+  let customPass = localStorage.getItem("mqttPass") || "0844249230Zz.";
+  let customTopic = localStorage.getItem("mqttTopic") || "scada/machine1";
+
+  function openSettings(){
+
+    document.getElementById("settingsPanel").classList.add("open");
+
+    document.getElementById("setMachine").value =
+        customTopic.includes("machine2") ? "2" : "1";
+
+    document.getElementById("setServer").value =
+        customBroker.includes("hivemq") ? "hivemq" : "local";
+  }
+
+
+
+  function closeSettings(){
+    document.getElementById("settingsPanel").classList.remove("open");
+  }
+
+  function saveSettings(){
+
+    const server = document.getElementById("setServer").value;
+    const machine = document.getElementById("setMachine").value;
+
+    if(server === "hivemq"){
+        customBroker = "wss://f59f77e5714644e4a27810bf4e502210.s1.eu.hivemq.cloud:8884/mqtt";
+        customUser = "chonlachadchannel";
+        customPass = "0844249230Zz.";
+    }else{
+        customBroker = "ws://192.168.1.100:9001";
+        customUser = "";
+        customPass = "";
+    }
+
+    customTopic = "scada/machine" + machine;
+
+    localStorage.setItem("broker", customBroker);
+    localStorage.setItem("mqttUser", customUser);
+    localStorage.setItem("mqttPass", customPass);
+    localStorage.setItem("mqttTopic", customTopic);
+
+    if(mqttClient){
+      mqttClient.end(true);
+    }
+
+    connectMQTT();
+    closeSettings();
+  }
+
+
+  </script>
+
+
+<!-- Alarm Panel -->
+<div id="alarmPanel" class="alarm-panel">
+  <div class="alarm-header">
+    Alarm List
+  </div>
+  <div id="alarmList" class="alarm-list">
+  </div>
+</div>
+<script>
+let alarms = [];
+let alarmHistory = [];
+let alarmId = 0;
+
+/* ============================= */
+/* CONFIG */
+const AlarmLevel = {
+  LOW: { color: "#f1c40f", sound: false },
+  HIGH: { color: "#e67e22", sound: true },
+  CRITICAL: { color: "#ff4d4d", sound: true }
+};
+/* ============================= */
+
+function toggleAlarmPanel() {
+  document.getElementById("alarmPanel").classList.toggle("open");
+}
+
+/* ============================= */
+/* เพิ่ม Alarm */
+function addAlarm(message, level = "HIGH", detail = "") {
+
+  // กันซ้ำ
+  if (alarms.find(a => a.message === message && a.level === level)) return;
+
+  const time = new Date().toLocaleTimeString();
+
+  const alarm = {
+    id: alarmId++,
+    message,
+    level,
+    detail,
+    time
+  };
+
+  alarms.push(alarm);
+  alarmHistory.push(alarm);
+
+  if (AlarmLevel[level].sound) playBeep();
+  flashIcon();
+
+  updateAlarmUI();
+}
+/* ============================= */
+
+/* ACK */
+function acknowledge(id) {
+  alarms = alarms.filter(a => a.id !== id);
+  updateAlarmUI();
+}
+
+/* อัปเดต UI */
+function updateAlarmUI() {
+
+  const list = document.getElementById("alarmList");
+  const count = document.getElementById("alarmCount");
+  const icon = document.querySelector(".alarm-icon");
+
+  list.innerHTML = "";
+
+  alarms.forEach(alarm => {
+
+    list.innerHTML += `
+      <div class="alarm-item"
+           style="border-left:4px solid ${AlarmLevel[alarm.level].color}">
+
+        <b style="color:${AlarmLevel[alarm.level].color}">
+          ${alarm.level}
+        </b> - ${alarm.message}
+
+        ${alarm.detail ? `<br><small class="alarm-detail">
+  ${alarm.detail}
+</small>` : ""}
+        <br>
+        <small>${alarm.time}</small>
+        <br>
+        <button onclick="acknowledge(${alarm.id})">ACK</button>
+      </div>
+    `;
+  });
+
+  count.innerText = alarms.length;
+
+  if (alarms.length === 0) {
+    icon.classList.remove("blink");
+  }
+}
+
+/* ไอคอนกระพริบ */
+function flashIcon() {
+  const icon = document.querySelector(".alarm-icon");
+  icon.classList.add("blink");
+}
+
+/* เสียงเตือน */
+function playBeep() {
+  const audio = new Audio("https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg");
+  audio.play();
+}
+</script>
+
+
+  </body>
+  </html>
+
+
